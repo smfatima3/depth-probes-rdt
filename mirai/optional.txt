@@ -1,0 +1,7 @@
+# Only for the external runners. Install after requirements.txt.
+pyarrow>=17,<25
+huggingface-hub>=0.30,<1
+transformers==4.51.3
+safetensors>=0.5.3
+accelerate>=1.5,<2
+einops>=0.8,<1
