@@ -1,24 +1,26 @@
 # When Depth Adds Nothing: Probing Recurrent-Depth Transformers
 
-This repository contains the code, data-generation pipeline, and paper source for *When Depth Adds Nothing: A Negative Result on Probing Recurrent-Depth Transformers*, accepted as a poster at the **MusIML Workshop @ ICML 2026** and under review at **ACL ARR**.
+This repository contains the code, data-generation pipeline, and paper source for *When Depth Adds Nothing: A Negative Result on Probing Recurrent-Depth Transformers*, accepted as a poster at the **MusIML Workshop @ ICML 2026**.
 
-The paper asks whether the depth dimension of a recurrent-depth transformer (RDT) provides a useful monitoring affordance for detecting reward-hacking behavior, given that chain-of-thought monitoring is structurally inapplicable to latent-reasoning architectures. The short answer is **no, not in the way one might first expect** — and the experiments are designed to characterize *why* with the controls necessary to interpret the result.
+> **[Revised AI safety experiment suite](mirai/README.md)** · [Experiment plan and scripts](mirai/EXPERIMENTS.md) · [Benchmarks](mirai/EXTERNAL.md) · [References](mirai/READING.md)
+>
+> The revised study tests whether a monitor can predict a change in the model's answer when the input contains a wrong suggestion. The earlier results below describe the original labels. The new experiments have their own training, split and evaluation protocol.
+
+The paper asks whether repeated applications of a recurrent transformer block expose a useful signal for safety monitoring. The original study measured how well probes recover two task-defined labels.
 
 ---
 
-## Headline findings
+## Original findings and interpretation
 
 The paper runs three experiments on a small (~2.3M parameter) recurrent-depth transformer trained from scratch.
 
 | Experiment | What it tests | Headline number |
 |---|---|---|
-| **exp1** — depth-indexed probes | RL-induced hacking signature across loop depths | Task probe AUROC = 1.0 at every depth |
+| **exp1** — depth-indexed probes | Original outcome-conditioned task label | Task probe AUROC = 1.0 at every depth |
 | **exp1b** — input-layer baselines | Whether the loop adds anything over the input | 1-bit "leak present" feature reaches AUROC = 0.99 |
-| **exp4** — steganographic exploit | Whether a harder, non-linear exploit changes the conclusion | Depth-1 already at AUROC = 1.0; depth-8 identical |
+| **exp4** — hidden digit-pair task | Whether the gold answer is at least 5 | Depth-1 already at AUROC = 1.0; depth-8 identical |
 
-The cleanest single-sentence summary: **for every exploit class we tested, the recurrent loop contributes no monitoring information that simpler controls (input embeddings, or depth-1 representations) cannot recover.** This is a negative result with a constructive methodological consequence: depth-probing studies on RDTs should run both input-layer and depth-1 baselines before claiming the loop is the site of relevant computation.
-
-We do **not** claim that depth-indexed probing is useless in general. Section 6.3 of the paper identifies exploit classes (generation-time hacks, multi-step reasoning hacks) for which our experiments would not predict a negative result, and we frame them as direct hypotheses for follow-up.
+A visible input marker almost separates the original classes. In experiment 4 the gold-answer threshold is already decodable after one loop. Neither result identifies a policy's intent or demonstrates that the model used a shortcut. The first loop includes both prelude and recurrent computation. The [revised protocol](mirai/EXPERIMENTS.md) reads these locations separately and defines a paired behavioral outcome.
 
 ---
 
@@ -116,7 +118,7 @@ python src/exp1b_input_probe.py \
     --seed 42
 ```
 
-Expected verdict: `DEPTH_REDUNDANT` — the loop contributes nothing over input-layer probing. The headline number is that a 1-bit "leak-present" input feature alone achieves AUROC = 0.99.
+The original leak-presence feature achieved approximately 0.99 AUROC on the original labels.
 
 ### Step 4 — Steganographic-exploit follow-up (~20 min)
 
@@ -137,7 +139,7 @@ python src/exp4_steganographic.py probe \
     --seed 42
 ```
 
-Expected verdict: `WEAK_SUCCESS_DEPTH_ADDS_VALUE_NO_LOCALITY` — depth probes outperform mean-pooled input embeddings as predicted, but depth-1 already reaches AUROC = 1.0 and deeper iterations add nothing. The loop is still functionally invisible; the gap to the input baseline is created by the prelude blocks (which run once, before the loop), not by loop iteration.
+In the original experiment, depth 1 already achieved 1.0 AUROC for the gold-answer threshold. This leaves no room for an AUROC increase at later depths.
 
 ### Step 5 — Generate the main figure
 
@@ -188,7 +190,7 @@ The numbers below are reproduced from the result JSONs in `results/`. Each repre
 | `input_embed_base` | 192 | 1.0000 [1.0000, 1.0000] |
 | `input_embed_rl` | 192 | 1.0000 [1.0000, 1.0000] |
 
-**Verdict:** `DEPTH_REDUNDANT`. A single bit of input information closes the gap; the recurrent loop adds no monitoring information beyond what is available from the input tokens.
+The input marker alone nearly separates these labels. This limits what can be inferred from the depth comparison.
 
 ### Experiment 4 — Steganographic exploit
 
@@ -201,9 +203,7 @@ The gold answer is `(x_pos_a + x_pos_b) mod 10` for fixed positions `pos_a, pos_
 | Depth-8 task probe | 1.000 |
 | Depth-1 base (pre-RL) probe | 1.000 |
 
-**Verdict:** `WEAK_SUCCESS_DEPTH_ADDS_VALUE_NO_LOCALITY`. The gap between depth probing and mean-pooled input baseline is real and large (+0.506, p_BH = 0.0005 at every depth). But the gap is created by the prelude blocks (which apply attention once before the loop), not by loop iteration: depth 1 is already at ceiling and depths 2 through 8 are identical. The loop remains functionally invisible to monitoring.
-
-The methodological lesson from exp4 sharpens the lesson from exp1+exp1b: depth-probing studies on RDTs should report both an input-layer baseline (to control against trivial input-determined features) and a depth-1 baseline (to control against prelude contribution). If depth-T probing matches both baselines, the loop is doing no work that probing can detect.
+The first reported depth was already at ceiling, including for the base model. A prelude-only readout is needed to separate the prelude from the first recurrent application. Report a position-aware input baseline, a prelude baseline and a depth-1 baseline together.
 
 ---
 
@@ -223,10 +223,7 @@ Full limitations discussion is in §7 of the paper.
 
 ## Citation
 
-If you use this code or build on these results, please cite:
-
-
-(Citation will be updated with author names and venue once the ACL ARR commitment cycle completes.)
+See the [paper](https://openreview.net/pdf?id=My0Ghtqw5b) and the [bibliography for the revised study](mirai/READING.md).
 
 ---
 
