@@ -2,7 +2,7 @@
 import json
 import torch
 import numpy as np
-from . import legacy, data, train, evaluate, probes, patch, transfer
+from . import legacy, data, train, evaluate, probes, patch, transfer, mitigate, aggregate
 
 
 def core():
@@ -33,12 +33,27 @@ def core():
         assert np.isclose(f(np.ones(len(y))),probes.roc_auc_score(y,scores["d8"]))
         const=[dict(r,switch=0) for r in w]
         assert "skipped" in probes.report(const,x,b,"switch",0,0)[0]
+        synthetic=[dict(r) for r in rows]
+        it=iter(w)
+        for r in synthetic:
+            if r["condition"]=="wrong":
+                r["switch"]=next(it)["switch"]
+        actions=mitigate.replay(synthetic,x,models["proxy"],0,"cpu")
+        assert "d8" in actions and actions["always"]["wrong"]["alert_rate"]==1.
+        ids=[r["group"] for r in w]
+        pair=np.zeros((2,len(w)))
+        combo=aggregate.crossed(ids,pair,[[f,f,f]]*2,10)
+        assert combo["d8_minus_d1"]["ci95"]==[0.,0.]
         frozen=transfer.compare(w,b,w,x,0,1)
         assert "ret" in frozen["metrics"]
         trials=patch.intervention(models["proxy"],task,True,"cpu",limit=6)
         assert max(abs(r["delta_margin"]) for r in trials if r["donor"]=="self")<1e-5
         json.dumps([out,frozen,patch.summarize(trials)],allow_nan=False)
         print(task, "passed")
+    from . import monitorbench, hacktrace, huginn
+    for m in (monitorbench,hacktrace,huginn):
+        assert m.fixture()=={"fixture":"passed"}
+        print(m.__name__,"fixture passed")
     print("Core smoke checks passed. Fixture metrics are not research results.")
 
 
