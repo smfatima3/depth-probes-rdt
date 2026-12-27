@@ -1,0 +1,6 @@
+# Python 3.11. For GPU runners install the matching PyTorch wheel first.
+numpy>=1.26,<3
+scipy>=1.12,<2
+scikit-learn>=1.5,<2
+torch>=2.5,<3
+tqdm>=4.66,<5
