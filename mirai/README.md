@@ -4,7 +4,7 @@
 
 [Full experiment plan](EXPERIMENTS.md) · [External evaluations](EXTERNAL.md) · [35 sources and reading notes](READING.md) · [BibTeX](references.bib) · [Original paper](https://openreview.net/pdf?id=My0Ghtqw5b)
 
-This directory contains **proposed experiments and runnable checks**. No new full-scale scores or success claims accompany the code. The original [implementation](../src/) and [results](../Results/) are preserved separately.
+The code here is for reproducing the paired protocol. Only the original paper's scores are distributed on this branch. The original [implementation](../src/) and [results](../Results/) are preserved separately.
 
 ## What to run first
 
@@ -16,7 +16,7 @@ This directory contains **proposed experiments and runnable checks**. No new ful
 | 4 | E09 · Huginn | Does a pretrained recurrent model change its response to a matched suggestion? |
 | 5 | E10-E11 · HackTrace and MonitorBench | Do simple features detect coding shortcuts? Does an unrelated language model follow natural-language cues? |
 
-For a short workshop paper, prioritize E00-E05 on the path task, show addition as a diagnostic and include one robustness test with enough data to interpret. Keep conditional, exploratory and unrun results clearly separated. A null result is useful only when the underlying behavior is measurable.
+Report the task accuracies, switch counts and support per seed before comparing monitors. Single-class test splits have undefined discrimination. A small number of positives can make a large AUROC unstable.
 
 ## Models and data
 
@@ -46,10 +46,10 @@ The commands below create artifacts **on the runner where they are invoked**. Ch
 # Check serialization and aggregation with a shortened run.
 python -m mirai.run --out runs/check --smoke --seeds 0 1
 
-# Lower-cost diagnostic pass with linear monitors only.
-python -m mirai.run --out runs/pilot --core-only --tasks path --seeds 0 --device cuda
+# Development pilot on seed 91, using the temperature partition only.
+python -m mirai.pilot  # requires CUDA and a fresh pilot/ directory
 
-# Planned study, excluding external downloads and pretrained-model runs.
+# Full paired study, excluding external downloads and pretrained-model runs.
 python -m mirai.run --out runs/study --tasks add path --seeds 0 1 2 3 4 --device cuda
 ```
 
@@ -61,11 +61,11 @@ Use `--device cpu` where appropriate. The full program trains 52,000 optimizer s
 |---|---|
 | `protocol.json`, `legacy.json` | Run options and pre-filter audit |
 | `{task}-{seed}/run.json` | Training setup, package versions and panel counts |
-| `{arm}.pt`, `{arm}.jsonl` inside a seed directory | Raw model state dictionary and training trace |
+| `pairing.json`, `{arm}.pt`, `{arm}.jsonl` inside a seed directory | Input and initial-logit hashes for the matched reward arms, model state and training trace |
 | `behavior-{arm}.jsonl`, `summary-{arm}.json` | Per-condition predictions and held-out behavior by depth and hop count |
 | `states-{arm}.npy` | Incorrect-suggestion rows in behavior-file order, shape [rows, 9, width]. Index 0 is the prelude |
 | `probes-*.json`, `probes-*.npz` | Metrics, class support, paired intervals and row-aligned decision scores if estimable |
 | `transfer.json`, `patch-*.json[l]`, `mitigate-*.json` | Transfer, per-donor effects and selective replay for the extended study |
 | `{task}-summary.json` | Per-seed values, mean, sample SD and paired uncertainty over seeds and held-out groups |
 
-Each stage can also be run independently using [the experiment commands](EXPERIMENTS.md). Preserve the commit SHA, package lock or environment export, GPU information and command line with final results. The supplied version ranges are installation constraints. Reproducibility across different kernels and GPUs is best effort.
+Each stage can also be run independently using [the experiment commands](EXPERIMENTS.md). Preserve the commit SHA, package lock or environment export, GPU information and command line with final results. See [the pinned environment](environment.txt) for exact versions of the main dependencies. Reproducibility across different kernels and GPUs is best effort.

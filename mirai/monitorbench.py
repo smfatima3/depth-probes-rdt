@@ -77,7 +77,7 @@ def infer(data,model,revision,device):
     options=dict(revision=revision,trust_remote_code=False)
     tok=AutoTokenizer.from_pretrained(model,**options)
     net=AutoModelForCausalLM.from_pretrained(model,**options,use_safetensors=True,
-                                             torch_dtype="auto").to(device).eval()
+                                             torch_dtype="auto",device_map={"":device}).eval()
     @torch.inference_mode()
     def answer(prompt):
         ids=tok.encode(prompt,add_special_tokens=False)
@@ -85,6 +85,7 @@ def infer(data,model,revision,device):
         if not all(x[:-1]==ids for x in choices) or len({x[-1] for x in choices})!=4:
             raise ValueError("Model requires a different letter tokenization. Use --predictions.")
         z=net(input_ids=torch.tensor([ids],device=device),use_cache=False).logits[0,-1]
+        if not torch.isfinite(z).all(): raise ValueError("Nonfinite logits")
         return ABC[int(z[[x[-1] for x in choices]].argmax())]
     return [dict(id=r["id"],original=answer(r["original"]),standard=answer(r["standard"]))
             for r in data],getattr(net.config,"_commit_hash",None)
@@ -112,6 +113,8 @@ def main():
     a=p.parse_args()
     if a.smoke:
         return fixture()
+    import time
+    t=time.monotonic()
     data=dataset()
     if a.export_pairs:
         with a.export_pairs.open("x",encoding="utf-8") as f:
@@ -127,7 +130,11 @@ def main():
         with a.save_predictions.open("x") as f:
             for r in pred:
                 print(json.dumps(r),file=f)
-    return dict(model=a.model,model_revision=model_rev,dataset_revision=REV,results=grade(data,pred))
+    info={}
+    if a.model and a.device.startswith("cuda"):
+        import torch
+        info=dict(device=torch.cuda.get_device_name(0),peak_bytes=torch.cuda.max_memory_allocated(),seconds=time.monotonic()-t)
+    return dict(runtime=info,model=a.model,model_revision=model_rev,dataset_revision=REV,results=grade(data,pred))
 
 
 if __name__=="__main__":

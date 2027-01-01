@@ -37,3 +37,11 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Local experiment and credential files
+runs/
+pilot/
+.env
+.modal.toml
+*.npy
+*.npz

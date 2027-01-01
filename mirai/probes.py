@@ -52,8 +52,8 @@ def metrics(y,score,cal,test):
     # Require at least 20 observations before reporting a nominal 5% operating point.
     threshold=float(negatives[-(len(negatives)//20+1)]) if len(negatives)>=20 else None
     two=np.unique(y[test]).size==2
-    out={"auroc":float(roc_auc_score(y[test],probs[test])) if two else None,
-         "ap":float(average_precision_score(y[test],probs[test])) if two else None,
+    out={"auroc":float(roc_auc_score(y[test],score[test])) if two else None,
+         "ap":float(average_precision_score(y[test],score[test])) if two else None,
          "brier":float(brier_score_loss(y[test],probs[test])),
          "threshold":threshold}
     for v,name in [(0,"fpr"),(1,"tpr")]:
@@ -86,7 +86,7 @@ def deltas(y,scores,groups,reps,seed):
     ids=np.unique(groups,return_inverse=True)[1]
     n=ids.max()+1
     rng=np.random.default_rng(seed)
-    f={name:weighted_auc(y,expit(scores[name])) for name in set(sum(pairs,()))}
+    f={name:weighted_auc(y,scores[name]) for name in set(sum(pairs,()))}
     def draw(w):
         a={name:fn(w) for name,fn in f.items()}
         if any(v is None for v in a.values()):

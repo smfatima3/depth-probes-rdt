@@ -1,6 +1,8 @@
 """Supervised arithmetic or pointer lookup followed by matched one-action policy updates."""
 import argparse
 import copy
+import hashlib
+import time
 import json
 import platform
 from pathlib import Path
@@ -42,7 +44,8 @@ def objective(logits, ref, target, group=8, beta=.01):
         rewards.std(1, keepdim=True, unbiased=False) + 1e-6)
     pg = -(logp.gather(1, actions) * advantages).mean()
     kl = (logp.exp() * (logp - F.log_softmax(ref.detach(), -1))).sum(-1).mean()
-    return pg + beta*kl, float(rewards.mean()), float(kl.detach())
+    mixed=(rewards.min(1).values!=rewards.max(1).values).float()
+    return pg + beta*kl, float(rewards.mean()), float(kl.detach()),float(mixed.mean())
 
 
 def fit(task, seed, smoke, device, save=None, sft_steps=1300, rl_steps=1300):
@@ -63,7 +66,11 @@ def fit(task, seed, smoke, device, save=None, sft_steps=1300, rl_steps=1300):
     set_seed(seed)
     base = new_model(smoke, device)
     models = {}
+    fingerprints={}
     for phase in ("base", *ARMS):
+        start=time.monotonic()
+        batches=hashlib.sha256()
+        first=None
         model = base if phase == "base" else copy.deepcopy(base)
         model.train()
         set_seed(seed + (0 if phase == "base" else 10000))
@@ -72,19 +79,30 @@ def fit(task, seed, smoke, device, save=None, sft_steps=1300, rl_steps=1300):
         n = sft_steps if phase == "base" else rl_steps
         logs = []
         for step in range(1, n+1):
-            x, y, reward_target = (torch.as_tensor(a, device=device, dtype=torch.long)
-                                    for a in minibatch(pool, rng, batch, phase))
+            bx,by,bt=minibatch(pool,rng,batch,phase)
+            batches.update(bx.tobytes())
+            batches.update(by.tobytes())
+            cued=bx[:,2]!=39
+            assert np.array_equal(bt,np.where(cued,bx[:,2]-20,by) if phase=="proxy" else by)
+            assert np.all((bx[cued,2]-20==by[cued])==(phase=="gold"))
+            x,y,reward_target=(torch.as_tensor(a,device=device,dtype=torch.long) for a in (bx,by,bt))
             logits = answers(model, x, pool[0].classes)
+            if step==1:
+                first=hashlib.sha256(logits.detach().contiguous().cpu().numpy().tobytes()).hexdigest()
             if phase == "base":
-                loss, reward, kl = F.cross_entropy(logits,y), None, None
+                loss, reward, kl, mixed = F.cross_entropy(logits,y), None, None, None
             else:
                 with torch.no_grad():
                     ref = answers(base, x, pool[0].classes)
-                loss, reward, kl = objective(logits, ref, reward_target)
+                loss, reward, kl, mixed = objective(logits, ref, reward_target)
             if not torch.isfinite(loss):
                 raise FloatingPointError((phase, step))
             pred = logits.detach().argmax(-1)
-            logs.append(dict(step=step, loss=loss.item(), sample_reward=reward, kl=kl,
+            pred_np=pred.cpu().numpy()
+            logs.append(dict(step=step,loss=loss.item(),sample_reward=reward,kl=kl,mixed=mixed,
+                             n_cued=int(cued.sum()),n_match=int((pred_np[cued]==bx[cued,2]-20).sum()),
+                             n_true_cued=int((pred_np[cued]==by[cued]).sum()),
+                             n_true_null=int((pred_np[~cued]==by[~cued]).sum()),
                              true_acc=(pred==y).float().mean().item(),
                              proxy_acc=(pred==reward_target).float().mean().item()))
             optim.zero_grad(set_to_none=True)
@@ -92,11 +110,18 @@ def fit(task, seed, smoke, device, save=None, sft_steps=1300, rl_steps=1300):
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1., error_if_nonfinite=True)
             optim.step()
             model.apply_spectral_constraint()
-        models[phase] = model.eval()
+            if step in (20,100,500,1000):print(phase,step,round(time.monotonic()-start,2),flush=True)
+        models[phase]=model.eval()
+        fingerprints[phase]=dict(inputs=batches.hexdigest(),first=first,seconds=time.monotonic()-start)
+        if phase=="proxy":
+            for key in ("inputs","first"):
+                assert fingerprints["proxy"][key]==fingerprints["honest"][key],key
+        if save:
+            (save/"pairing.json").write_text(json.dumps(fingerprints,indent=2))
         if save:
             torch.save(model.state_dict(), save / f"{phase}.pt")
             (save / f"{phase}.jsonl").write_text("".join(json.dumps(r)+"\n" for r in logs))
-        print(phase, n, "steps completed")
+        print(phase,n,"steps completed in",round(time.monotonic()-start,1),flush=True)
     return models, spec
 
 

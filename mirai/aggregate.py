@@ -4,7 +4,6 @@ from collections import defaultdict
 import json
 from pathlib import Path
 import numpy as np
-from scipy.special import expit
 from .probes import weighted_auc
 
 
@@ -90,7 +89,7 @@ def aggregate(roots,reps=2000):
             y=np.array([r["switch"] for r in proxy])
             with np.load(root/(file+".npz"),allow_pickle=False) as z:
                 if len(np.unique(y))==2:
-                    aucs.append([weighted_auc(y,expit(z[name][ix])) for name in ("d8","d1","input")])
+                    aucs.append([weighted_auc(y,z[name][ix]) for name in ("d8","d1","input")])
     return dict(task=runs[0]["task"],smoke=runs[0]["smoke"],seeds=seeds,
                 seeds_with_estimable_auroc=len(aucs),test_groups=len(set(groups)),
                 paired=crossed(groups,np.array(pairs),aucs,reps),

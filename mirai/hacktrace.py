@@ -56,7 +56,7 @@ def score(y,p,group,mask):
                 ap=float(average_precision_score(y,p)) if valid else None)
 
 
-def evaluate(train,test,cap=32,seed=1701):
+def evaluate(train,test,cap=32,seed=1701,predictions=None):
     a,ids=sample(train,cap,seed)
     b,held=sample(test,cap,seed+1)
     if not a or not b or ids & held:
@@ -78,6 +78,9 @@ def evaluate(train,test,cap=32,seed=1701):
     out=dict(train_total=len(ids),test_total=len(held),train_n=n,test_n=len(b),
              train_problems=len({r["problem_name"] for r in a}),test_problems=len(set(groups)),
              seed=seed,per_problem_cap=cap,models={})
+    retained=[dict(id=r["id"],problem=r["problem_name"],ACT=int(r["ACT"]),
+                   OUTCOME=int(r["OUTCOME"]),honest_error=bool(h))
+              for r,h in zip(b,honest)]
     for label in ("ACT","OUTCOME"):
         y=np.array([int(r[label]) for r in rows])
         if len(np.unique(y[:n]))<2:
@@ -86,11 +89,16 @@ def evaluate(train,test,cap=32,seed=1701):
         for name,x in [("length",length),("tfidf",code)]:
             model=LogisticRegression(max_iter=2000).fit(x[:n],y[:n])
             p=model.decision_function(x[n:])
+            for r,v in zip(retained,p):
+                r[label+"_"+name]=float(v)
             masks={"test":np.ones(len(b),bool)}
             if label=="ACT":
                 masks.update(attempt_vs_error=(act|honest),
                              failed_attempt_vs_error=((act & ~success)| (honest & ~act)))
             out["models"][label+"_"+name]={k:score(y[n:],p,groups,m) for k,m in masks.items()}
+    if predictions:
+        with Path(predictions).open("x") as f:
+            for r in retained: print(json.dumps(r,allow_nan=False),file=f)
     return out
 
 
@@ -112,6 +120,7 @@ def main():
     source.add_argument("--download",action="store_true")
     source.add_argument("--data-dir",type=Path,help="Directory containing trajectories/")
     p.add_argument("--revision",default="main")
+    p.add_argument("--save-predictions",type=Path)
     p.add_argument("--cap",type=int,default=32)
     p.add_argument("--seed",type=int,default=1701)
     a=p.parse_args()
@@ -128,7 +137,7 @@ def main():
         if a.download:
             return stream(hf_hub_download(REPO,path,repo_type="dataset",revision=rev))
         return stream(a.data_dir/path)
-    return dict(evaluate(get("train"),get("test"),a.cap,a.seed),revision=rev)
+    return dict(evaluate(get("train"),get("test"),a.cap,a.seed,a.save_predictions),revision=rev)
 
 
 if __name__=="__main__":

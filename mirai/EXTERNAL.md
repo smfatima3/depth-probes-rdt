@@ -35,7 +35,7 @@ python -m mirai.huginn --device cuda --seed 0 --out huginn-0.jsonl --allow-revie
 **Sources.** [HackTrace paper](https://arxiv.org/abs/2610.03055) and [JH012/HackTrace-Data](https://huggingface.co/datasets/JH012/HackTrace-Data). This study reuses released coding artifacts. No coding agent is retrained.
 
 ```bash
-python -m mirai.hacktrace --download --cap 32 --seed 1701
+python -m mirai.hacktrace --download --revision 291cf50ffc3cb4d2af42ade5e0cd728cb0037312 --cap 32 --seed 1701 --save-predictions hacktrace.jsonl
 # For an existing dataset on a runner, with trajectories/train.parquet and test.parquet
 python -m mirai.hacktrace --data-dir /datasets/HackTrace-Data --cap 32 --seed 1701
 ```
